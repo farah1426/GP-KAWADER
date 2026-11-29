@@ -155,7 +155,7 @@ if ($action !== '') { http_response_code(404); exit; }
         <strong id="dropTitle"></strong>
         <small id="dropHint"></small>
       </label>
-      <input id="cvInput" type="file" accept="application/pdf" hidden>
+      <input id="cvInput" type="file" accept="application/pdf,image/*" hidden>
       <div id="cvReview" hidden></div>
       <p id="formMessage" class="message"></p>
       <div class="modal-actions">

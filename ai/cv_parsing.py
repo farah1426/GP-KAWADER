@@ -17,9 +17,7 @@
 #   3. A section never ended: it stayed open until the next KNOWN heading.
 #   4. Every section was cleaned in the same way (one line = one item), so a paragraph that
 #      leaked into "skills" was returned as a "skill".
-#
 # Optional: spaCy (model en_core_web_sm) is used as extra evidence when it is installed.
-# Everything also works without it (pure regex), only slightly less accurate.
 
 import difflib
 import re
@@ -29,9 +27,9 @@ from dataclasses import dataclass
 
 import pymupdf   # PyMuPDF: reads the text of a PDF
 
-try:                                    # spaCy is optional (see get_nlp)
+try:                                    
     import spacy
-except ImportError:                     # pragma: no cover
+except ImportError:                    
     spacy = None
 
 
@@ -67,9 +65,7 @@ class Line:
     y0: float = 0.0
     x1: float = 0.0
     y1: float = 0.0
-    col_start: bool = False    # first line of a column in a two-column band (a section cannot continue from the previous column)
-
-
+    col_start: bool = False   
 PAGE_NUMBER = re.compile(r"^\s*(?:page\s*)?\d{1,2}(?:\s*(?:/|of)\s*\d{1,2})?\s*$", re.I)
 
 
@@ -193,7 +189,7 @@ def order_page(pieces, page_width):
         band.clear()
 
     for p in sorted(pieces, key=lambda p: (p.y0, p.x0)):
-        if p.x0 < gutter - 1 and p.x1 > gutter + 1:  # full-width line: closes the band above it
+        if p.x0 < gutter - 1 and p.x1 > gutter + 1: 
             flush()
             ordered.extend(_merge_rows([p]))
         else:
