@@ -221,18 +221,37 @@ def extract_text(pdf_path):
 # =====================================================================================
 # 2) Remove sensitive information
 # =====================================================================================
-# Lines like "Gender: Female" are removed completely
-LABELED = re.compile(
-    r"^\s*(?:full\s+name|name|gender|sex|nationality|date\s+of\s+birth|birth\s*date|dob|age|"
-    r"marital\s+status|religion|address|national\s+id|iqama|passport(?:\s+no\.?)?)\s*[:\-–]\s*.+$",
-    re.I | re.M)
+# Remove labeled personal-information lines and keep a separate count for
+# each category, so the UI can report only what was actually found and removed.
+SENSITIVE_LABELS = {
+    "name": r"(?:full\s+name|name)",
+    "gender": r"(?:gender|sex)",
+    "nationality": r"nationality",
+    "date_of_birth": r"(?:date\s+of\s+birth|birth\s*date|dob)",
+    "age": r"age",
+    "marital_status": r"marital\s+status",
+    "religion": r"religion",
+    "address": r"(?:home\s+address|address)",
+    "national_id": r"national\s+id",
+    "iqama": r"iqama",
+    "passport": r"passport(?:\s+no\.?)?",
+}
+SENSITIVE_PATTERNS = {
+    key: re.compile(r"^\s*(?:" + pattern + r")\s*[:\-–]\s*.+$", re.I | re.M)
+    for key, pattern in SENSITIVE_LABELS.items()
+}
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 LINK = re.compile(r"(?:https?://|www\.|(?:linkedin|github|twitter|instagram|facebook)\.com/)\S+", re.I)
 PHONE = re.compile(r"\+?\d[\d \t().-]{7,}\d")
 BORN = re.compile(r"\bborn\b[^\n]{0,40}", re.I)
 
 def remove_sensitive(text, full_name=None, guess_name=True):
-    removed = {"name": 0, "email": 0, "phone": 0, "link": 0, "personal_lines": 0}
+    removed = {
+        "name": 0, "email": 0, "phone": 0, "link": 0,
+        "gender": 0, "nationality": 0, "date_of_birth": 0, "age": 0,
+        "marital_status": 0, "religion": 0, "address": 0,
+        "national_id": 0, "iqama": 0, "passport": 0,
+    }
 
     def count(key):
         def replace(match):
@@ -246,11 +265,12 @@ def remove_sensitive(text, full_name=None, guess_name=True):
             return ""
         return match.group()
 
-    text = LABELED.sub(count("personal_lines"), text)
+    for key, pattern in SENSITIVE_PATTERNS.items():
+        text = pattern.sub(count(key), text)
     text = EMAIL.sub(count("email"), text)
     text = LINK.sub(count("link"), text)
     text = PHONE.sub(phone_only, text)
-    text = BORN.sub(count("personal_lines"), text)
+    text = BORN.sub(count("date_of_birth"), text)
 
     if full_name:
         parts = [full_name] + [p for p in full_name.split() if len(p) >= 3]
@@ -273,7 +293,7 @@ def remove_sensitive(text, full_name=None, guess_name=True):
 # =====================================================================================
 # 3) Split into sections
 # =====================================================================================
-SECTIONS = ["summary", "skills", "education", "experience", "certifications", "languages", "projects"]
+SECTIONS = ["education", "experience", "skills", "languages", "certifications"]
 
 STRONG = {   
     "summary":        {"summary", "profile", "objective", "objectives", "about", "statement"},
@@ -345,7 +365,7 @@ def heading_section(text, style_hint=False):
 
 # "Skills: Python, SQL" (heading and content on the same line)
 INLINE = re.compile(r"^\s*([^\W\d_][\w &/]{2,35}?)\s*:\s*(\S.*)$")
-INLINE_SECTIONS = {"skills", "languages", "certifications", "education", "summary"}
+INLINE_SECTIONS = {"skills", "languages", "certifications", "education"}
 STOP_LINE = re.compile(r"^\s*(?:references?\b|referees\b|i hereby declare|declaration\b)", re.I)
 BULLET = re.compile(r"^[\s•·▪●■◦○▫►➢\-–—*]+")
 
@@ -384,15 +404,17 @@ def split_sections(lines):
         text = line.text.strip()
         if line.col_start:
             current = None                                       # a new column never continues the old section
-        if kind:                                                 # a heading (known words)
-            current = kind                                       # 'other' = a section we do not extract
+        if kind:                                                 # recognised heading
+            # Only the five required sections are extracted. Summary, projects,
+            # references and other headings close the current section but are skipped.
+            current = kind if kind in found else None
             continue
         if STOP_LINE.match(text):
-            current = "other"
+            current = None
             continue
         if (has_style and _style_sig(line) in heading_looks and len(text.split()) <= 5
                 and not re.search(r"[\d@.]", text)):             # unknown heading ("Hobbies Etc"): close the section
-            current = "other"
+            current = None
             continue
         inline = INLINE.match(text)
         if inline:
@@ -400,9 +422,12 @@ def split_sections(lines):
             content = inline.group(2).strip()
             if kind in INLINE_SECTIONS and (kind != "languages" or _is_language_list(content)):
                 found[kind].append(content)
-                if current in ("experience", "projects"):        # "Skills: ..." inside a job: one line only
+                if current == "experience":                       # "Skills: ..." inside a job: one line only
                     continue
                 current = kind
+                continue
+            if kind is not None:                                  # recognised but non-extracted inline heading
+                current = None
                 continue
         if current in found:
             found[current].append(text)
@@ -747,13 +772,30 @@ def build_clean_text(result):
 
 
 def process_cv(pdf_path, full_name=None, debug=False):
-    result = {"parse_status": "failed", "removed": {}}
+    result = {"parse_status": "failed", "removed": {}, "error_code": "pdf_read_error"}
     try:
         lines = extract_lines(pdf_path)
     except Exception:
         return result
     text = "\n".join(l.text for l in lines)
-    if len(text.strip()) < 50:                       # a scanned CV (image): OCR can be added later
+    if len(text.strip()) < 50:                       # scanned/image-only PDF or almost no readable text
+        result["error_code"] = "no_selectable_text"
+        return result
+
+    # Fast CV pre-check: detect at least one real target section before
+    # sensitive-data removal and detailed cleaning. Non-CV PDFs stop here.
+    try:
+        preliminary_sections = split_sections(lines)
+    except Exception:
+        result["error_code"] = "pdf_read_error"
+        return result
+
+    has_cv_section = any(
+        preliminary_sections.get(section)
+        for section in CLEAN_TEXT_FIELDS
+    )
+    if not has_cv_section:
+        result["error_code"] = "not_a_cv"
         return result
 
     # Resolve the same candidate name for both redaction passes.
@@ -777,7 +819,7 @@ def process_cv(pdf_path, full_name=None, debug=False):
     sections = split_sections(safe_lines)
 
     # Lines of the other sections: a skill can never be a copy of one of them
-    other_lines = {_norm(_strip_bullet(x)[0]) for key in ("education", "experience", "projects", "certifications")
+    other_lines = {_norm(_strip_bullet(x)[0]) for key in ("education", "experience", "certifications")
                    for x in sections[key] if len(x.split()) >= 2}
 
     skills, skill_languages = clean_skills(sections["skills"], forbidden=other_lines)
@@ -792,7 +834,18 @@ def process_cv(pdf_path, full_name=None, debug=False):
     "removed": removed,
     })
     result["clean_text"] = build_clean_text(result)
-    result["parse_status"] = "success" if any(result[k] for k in CLEAN_TEXT_FIELDS) else "failed"
+    has_raw_target_section = any(sections.get(k) for k in CLEAN_TEXT_FIELDS)
+    has_clean_content = any(result[k] for k in CLEAN_TEXT_FIELDS)
+
+    if has_clean_content:
+        result["parse_status"] = "success"
+        result.pop("error_code", None)
+    elif not has_raw_target_section:
+        result["parse_status"] = "failed"
+        result["error_code"] = "not_a_cv"
+    else:
+        result["parse_status"] = "failed"
+        result["error_code"] = "insufficient_cv_content"
     if debug:
         result["original_text"] = text           
         result["sections_raw"] = {k: v for k, v in sections.items() if v}

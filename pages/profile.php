@@ -82,7 +82,7 @@ if ($isApiRequest) {
             . str_replace("/", DIRECTORY_SEPARATOR, $path);
     }
 
-    function getUpload(string $field, int $maxSize): array
+    function getUpload(string $field, int $maxSize, string $errorMessage = "Please upload a valid file."): array
     {
         $file = $_FILES[$field] ?? null;
 
@@ -93,16 +93,16 @@ if ($isApiRequest) {
             is_array($file["error"]) ||
             $file["error"] !== UPLOAD_ERR_OK
         ) {
-            sendJson(["message" => "Upload failed. Check the file size."], 400);
+            sendJson(["message" => $errorMessage], 422);
         }
 
         if (!is_uploaded_file($file["tmp_name"])) {
-            sendJson(["message" => "Invalid upload."], 400);
+            sendJson(["message" => $errorMessage], 422);
         }
 
         $size = filesize($file["tmp_name"]);
         if ($size === false || $size === 0 || $size > $maxSize) {
-            sendJson(["message" => "The file is empty or too large."], 422);
+            sendJson(["message" => $errorMessage], 422);
         }
 
         $file["size"] = $size;
@@ -198,7 +198,7 @@ if ($isApiRequest) {
             $data = readProfileJson();
             $pending = $_SESSION['profile_cv_preview'] ?? null;
             if (!$pending || $pending['profile'] !== $profileId || !hash_equals($pending['token'], (string)($data['token'] ?? '')) || time()-$pending['time'] > 1800 || !is_file($cvFolder . DIRECTORY_SEPARATOR . $pending['name'])) {
-                sendJson(['message'=>'Please upload your CV again.'], 422);
+                sendJson(['message'=>'Your CV review has expired. Please upload your CV again.'], 422);
             }
             $pdo->beginTransaction();
             $statement = $pdo->prepare("INSERT INTO cv_file (profile_id,file_name,file_path,file_size,parse_status) VALUES (?,?,?,?,'success')");
@@ -217,8 +217,12 @@ if ($isApiRequest) {
             sendJson(['cv'=>['cvId'=>$cvId,'originalName'=>$pending['original'],'sizeBytes'=>$pending['size']]],201);
         }
         if ($action === "cv") {
-            if ($method === "GET") sendJson(['cv'=>getSavedCV($pdo,$profileId)]);
-            $file = getUpload("cv", 5 * 1024 * 1024);
+            if ($method === "GET") {
+                sendJson(["cv" => getSavedCV($pdo, $profileId)]);
+            }
+
+            $cvError = "Please upload a valid PDF CV (up to 5 MB).";
+            $file = getUpload("cv", 5 * 1024 * 1024, $cvError);
             $temporaryPath = $file["tmp_name"];
             $originalName = basename(
                 str_replace("\\", "/", (string) $file["name"])
@@ -229,35 +233,144 @@ if ($isApiRequest) {
                 textLength($originalName) > 255 ||
                 preg_match('/[\x00-\x1F\x7F]/', $originalName)
             ) {
-                sendJson(["message" => "Choose a PDF with a valid file name."], 422);
+                sendJson(["message" => $cvError], 422);
             }
 
             $mime = (new finfo(FILEINFO_MIME_TYPE))->file($temporaryPath);
             $signature = file_get_contents($temporaryPath, false, null, 0, 5);
 
             if ($mime !== "application/pdf" || $signature !== "%PDF-") {
-                sendJson(["message" => "Please choose a valid PDF."], 422);
+                sendJson(["message" => $cvError], 422);
             }
 
             createFolder($cvFolder);
-            $storedName = bin2hex(random_bytes(16)).'.pdf';
+            $storedName = bin2hex(random_bytes(16)) . ".pdf";
             $newFile = $cvFolder . DIRECTORY_SEPARATOR . $storedName;
-            if (!move_uploaded_file($temporaryPath,$newFile)) throw new RuntimeException('Upload failed');
-            $ch = curl_init('http://127.0.0.1:8001/api/cv/process');
-            curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_RETURNTRANSFER=>true,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>90,CURLOPT_HTTPHEADER=>['Content-Type: application/json'],CURLOPT_POSTFIELDS=>json_encode(['file_name'=>$storedName,'full_name'=>$candidate['full_name']])]);
-            $raw=curl_exec($ch); $status=curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
-            $result=json_decode((string)$raw,true);
-            if ($status!==200 || ($result['parse_status']??'')!=='success') {
-                unlink($newFile); sendJson(['message'=>'CV processing failed. Check the AI API and PDF text.'],422);
+
+            if (!move_uploaded_file($temporaryPath, $newFile)) {
+                throw new RuntimeException("CV upload could not be stored.");
             }
-            $sections=[];
-            foreach (['experience','education','skills','certifications','languages'] as $key) $sections[$key]=array_values(array_filter($result[$key]??[],'is_string'));
-            $old=$_SESSION['profile_cv_preview']??null;
-            if ($old && $old['profile']===$profileId) @unlink($cvFolder.DIRECTORY_SEPARATOR.$old['name']);
-            $token=bin2hex(random_bytes(32));
-            $_SESSION['profile_cv_preview']=['token'=>$token,'profile'=>$profileId,'name'=>$storedName,'original'=>$originalName,'size'=>$file['size'],'sections'=>$sections,'time'=>time()];
-            $fileSaved=true;
-            sendJson(['token'=>$token,'sections'=>$sections]);
+
+            $ch = curl_init("http://127.0.0.1:8001/api/cv/process");
+            curl_setopt_array($ch, [
+                CURLOPT_POST => true,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 5,
+                CURLOPT_TIMEOUT => 90,
+                CURLOPT_HTTPHEADER => ["Content-Type: application/json"],
+                CURLOPT_POSTFIELDS => json_encode([
+                    "file_name" => $storedName,
+                    "full_name" => $candidate["full_name"]
+                ])
+            ]);
+
+            $raw = curl_exec($ch);
+            $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+
+            if ($raw === false || $status === 0) {
+                if ($newFile && is_file($newFile)) {
+                    @unlink($newFile);
+                }
+                sendJson([
+                    "message" => "We could not process your CV. Please try again."
+                ], 503);
+            }
+
+            $result = json_decode((string) $raw, true);
+
+            if ($status !== 200 || !is_array($result)) {
+                if ($newFile && is_file($newFile)) {
+                    @unlink($newFile);
+                }
+                sendJson([
+                    "message" => "This file does not appear to be a readable CV. Please upload a valid CV."
+                ], 422);
+            }
+
+            if (($result["parse_status"] ?? "") !== "success") {
+                if ($newFile && is_file($newFile)) {
+                    @unlink($newFile);
+                }
+                $reason = $result["error_code"] ?? "";
+
+                // Keep the same short, combined candidate-facing error used on Jobs.
+                if (in_array($reason, [
+                    "no_selectable_text",
+                    "not_a_cv",
+                    "insufficient_cv_content"
+                ], true)) {
+                    sendJson([
+                        "message" => "This file does not appear to be a readable CV. Please upload a valid CV."
+                    ], 422);
+                }
+
+                sendJson([
+                    "message" => "This file does not appear to be a readable CV. Please upload a valid CV."
+                ], 422);
+            }
+
+            $sections = [];
+            foreach (["experience", "education", "skills", "certifications", "languages"] as $key) {
+                $sections[$key] = array_values(array_filter(
+                    $result[$key] ?? [],
+                    "is_string"
+                ));
+            }
+
+            // Match Jobs: display only sensitive categories the parser actually removed.
+            $removed = is_array($result["removed"] ?? null) ? $result["removed"] : [];
+            $privacyLabels = [
+                "name" => "Name",
+                "email" => "Email",
+                "phone" => "Phone number",
+                "link" => "Online links",
+                "gender" => "Gender",
+                "nationality" => "Nationality",
+                "date_of_birth" => "Date of birth",
+                "age" => "Age",
+                "marital_status" => "Marital status",
+                "religion" => "Religion",
+                "address" => "Address",
+                "national_id" => "National ID",
+                "iqama" => "Iqama number",
+                "passport" => "Passport number"
+            ];
+
+            $privacy = [];
+            foreach ($privacyLabels as $key => $label) {
+                if (
+                    isset($removed[$key]) &&
+                    is_numeric($removed[$key]) &&
+                    (int) $removed[$key] > 0
+                ) {
+                    $privacy[] = $label;
+                }
+            }
+
+            $old = $_SESSION["profile_cv_preview"] ?? null;
+            if ($old && ($old["profile"] ?? null) === $profileId) {
+                @unlink($cvFolder . DIRECTORY_SEPARATOR . $old["name"]);
+            }
+
+            $token = bin2hex(random_bytes(32));
+            $_SESSION["profile_cv_preview"] = [
+                "token" => $token,
+                "profile" => $profileId,
+                "name" => $storedName,
+                "original" => $originalName,
+                "size" => $file["size"],
+                "sections" => $sections,
+                "privacy" => $privacy,
+                "time" => time()
+            ];
+
+            $fileSaved = true;
+            sendJson([
+                "token" => $token,
+                "sections" => $sections,
+                "privacy" => $privacy
+            ]);
         }
 
         // Profile photo.
@@ -539,7 +652,7 @@ if ($isApiRequest) {
             sendJson(["message" => "This email is already used by another account."], 409);
         }
 
-        sendJson(["message" => "Unable to complete your request. Please try again."], 500);
+        sendJson(["message" => ($action ?? "") === "cv" ? "We could not process your CV. Please try again." : "Something went wrong. Please try again."], 500);
     }
 }
 
@@ -720,6 +833,12 @@ header("Cache-Control: no-store");
     .candidate-profile .status-message.error { background: #fff0f0; color: #a12e2e; }
     .candidate-profile .status-message.success { background: #edf8f1; color: #24663f; }
     .candidate-profile .preview-note { margin-top: 20px; font-size: 13px; }
+    #privacyReview { margin-top:14px; padding:10px 12px; border:1px solid #dcebe2; background:#f7fbf8; border-radius:9px; }
+    #privacyReview .privacy-heading { display:flex; align-items:center; gap:7px; font-size:13px; font-weight:650; color:#245b3b; margin:0 0 5px; }
+    #privacyReview .privacy-result { margin:0; color:#43534a; font-size:12px; line-height:1.45; }
+    #privacyReview .privacy-items { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+    #privacyReview .privacy-item { display:inline-flex; align-items:center; padding:3px 8px; border-radius:20px; background:#e5f3e9; color:#27623d; font-size:11px; font-weight:600; }
+
     @media (max-width: 600px) {
       .candidate-profile { margin-top: 28px; padding: 0 16px; }
       .candidate-profile .profile-card { padding: 20px; }
@@ -824,7 +943,7 @@ header("Cache-Control: no-store");
         </div>
         <button type="button" class="outline-button" id="uploadButton">Upload CV</button>
       </div>
-      <input type="file" id="cvInput" accept=".pdf,application/pdf" hidden>
+      <input type="file" id="cvInput" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp" hidden>
       <p class="muted cv-note">You can use your saved CV when applying for jobs.</p>
     </section>
 
@@ -838,8 +957,9 @@ header("Cache-Control: no-store");
 <dialog id="cvReviewDialog" style="width:min(460px,92vw);max-height:85vh;border:0;border-radius:16px;padding:22px;box-shadow:0 12px 50px #0003;color:#252039">
 <h3 style="font-size:18px;margin:0 0 12px">CV Review</h3>
 <p id="reviewFile" style="font-size:13px;font-weight:600;overflow-wrap:anywhere"></p>
-<div style="font-size:12px;color:#237448;line-height:1.7">✓ CV Parsing completed<br>✓ Information Extraction completed<br>✓ Sensitive Information Removal completed</div>
-<div id="reviewSections" style="margin:12px 0;max-height:40vh;overflow:auto"></div>
+<div id="privacyReview" hidden aria-live="polite"></div>
+<h4 style="font-size:14px;margin:14px 0 8px">Extracted information</h4>
+<div id="reviewSections" style="margin:8px 0;max-height:40vh;overflow:auto"></div>
 <p id="reviewError" role="status" style="font-size:12px;color:#a22"></p>
 <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="outline-button" id="reviewCancel">Cancel</button><button type="button" class="btn-primary" id="reviewSave">Save Changes</button></div>
 </dialog>
@@ -995,11 +1115,11 @@ header("Cache-Control: no-store");
         try {
           data = await response.json();
         } catch {
-          throw new Error("The server returned an unexpected response. Check the PHP backend.");
+          throw new Error("Something went wrong. Please try again.");
         }
 
         if (!response.ok) {
-          throw new Error(data.message || "The request failed.");
+          throw new Error(data.message || "Something went wrong. Please try again.");
         }
 
         return data;
@@ -1114,16 +1234,53 @@ header("Cache-Control: no-store");
       const reviewSave = document.getElementById('reviewSave');
       const reviewCancel = document.getElementById('reviewCancel');
       let reviewToken = null;
-      function openCVReview(name,data) {
-        reviewToken=data.token;
-        document.getElementById('reviewFile').textContent=name;
-        document.getElementById('reviewError').textContent='';
-        const container=document.getElementById('reviewSections'); container.replaceChildren();
-        for(const key of ['experience','education','skills','certifications','languages']) {
-          const details=document.createElement('details'); const summary=document.createElement('summary');
-          summary.textContent=key[0].toUpperCase()+key.slice(1); details.append(summary);
-          const items=data.sections[key] || [];
-          for(const item of items.length?items:['No information extracted.']) { const p=document.createElement('p'); p.textContent=item; details.append(p); }
+      function openCVReview(name, data) {
+        reviewToken = data.token;
+        document.getElementById("reviewFile").textContent = name;
+        document.getElementById("reviewError").textContent = "";
+
+        const privacy = document.getElementById("privacyReview");
+        privacy.replaceChildren();
+        const privacyHeading = document.createElement("div");
+        privacyHeading.className = "privacy-heading";
+        privacyHeading.textContent = "Privacy check";
+        privacy.append(privacyHeading);
+
+        const privacyResult = document.createElement("p");
+        privacyResult.className = "privacy-result";
+        if (Array.isArray(data.privacy) && data.privacy.length) {
+          privacyResult.textContent = "Removed from your CV:";
+          const privacyItems = document.createElement("div");
+          privacyItems.className = "privacy-items";
+          data.privacy.forEach(label => {
+            const item = document.createElement("span");
+            item.className = "privacy-item";
+            item.textContent = label;
+            privacyItems.append(item);
+          });
+          privacy.append(privacyResult, privacyItems);
+        } else {
+          privacyResult.textContent = "No sensitive information detected.";
+          privacy.append(privacyResult);
+        }
+        privacy.hidden = false;
+
+        const container = document.getElementById("reviewSections");
+        container.replaceChildren();
+        for (const key of ["experience", "education", "skills", "certifications", "languages"]) {
+          const details = document.createElement("details");
+          details.open = key === "experience";
+          const summary = document.createElement("summary");
+          const items = Array.isArray(data.sections[key]) ? data.sections[key] : [];
+          summary.textContent = key[0].toUpperCase() + key.slice(1) + " (" + items.length + ")";
+          details.append(summary);
+          const list = document.createElement("ul");
+          for (const item of (items.length ? items : ["No information extracted."])) {
+            const li = document.createElement("li");
+            li.textContent = item;
+            list.append(li);
+          }
+          details.append(list);
           container.append(details);
         }
         reviewDialog.showModal();
@@ -1152,19 +1309,20 @@ header("Cache-Control: no-store");
         const file = event.target.files[0];
         if (!file) return;
 
+        const isPdfName = file.name.toLowerCase().endsWith(".pdf");
+        const isPdfMime = !file.type || file.type === "application/pdf";
+        if (!isPdfName || !isPdfMime || file.size < 5 || file.size > MAX_CV_SIZE) {
+          elements.cvInput.value = "";
+          showMessage("Please upload a valid PDF CV (up to 5 MB).", "error");
+          return;
+        }
+
         setBusy(true);
         try {
-          if (!/\.pdf$/i.test(file.name)) {
-            throw new Error("Please choose a PDF file.");
-          }
-
-          if (file.size === 0 || file.size > MAX_CV_SIZE) {
-            throw new Error("Choose a non-empty PDF no larger than 5 MB.");
-          }
-
           const signature = await file.slice(0, 5).text();
           if (signature !== "%PDF-") {
-            throw new Error("This file does not appear to be a valid PDF.");
+            showMessage("Please upload a valid PDF CV (up to 5 MB).", "error");
+            return;
           }
 
           if (previewMode) {
@@ -1178,7 +1336,7 @@ header("Cache-Control: no-store");
             return;
           }
 
-          showMessage("Uploading your CV...");
+          showMessage("Processing CV...");
           const formData = new FormData();
           formData.append("cv", file);
 
@@ -1192,7 +1350,11 @@ header("Cache-Control: no-store");
           openCVReview(file.name, data);
 
         } catch (error) {
-          showMessage(error.message, "error");
+          const message = (error instanceof Error && error.message &&
+            !/failed to fetch|unexpected token|json|networkerror/i.test(error.message))
+            ? error.message
+            : "We could not process your CV. Please try again.";
+          showMessage(message, "error");
         } finally {
           elements.cvInput.value = "";
           setBusy(false);
