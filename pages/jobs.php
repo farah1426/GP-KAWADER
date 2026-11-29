@@ -89,6 +89,19 @@ if ($action !== '') { http_response_code(404); exit; }
   <title>Kawader - Jobs</title>
   <link rel="stylesheet" href="style.css">
 <style>
+/* Keep job cards compact: show only the first four lines in previews. */
+.job-card .job-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.job-card .job-tags-preview {
+  max-height: 7.2em;
+  overflow: hidden;
+  align-content: flex-start;
+}
 #applyModal .modal { width:min(620px,94vw); max-width:620px; padding:24px; font-size:14px; }
 #applyModal .apply-header h3 { font-size:21px; margin:0; }
 #applyModal .apply-subtitle, #applyModal .modal > p { font-size:13px; line-height:1.5; }
@@ -230,7 +243,7 @@ function renderJobs(jobs) {
           <div class="job-company">${esc(job.company)}</div>
         </div>
         <p class="job-desc">${esc(job.description)}</p>
-        <div class="job-tags">${renderTags(job.requiredSkills)}</div>
+        <div class="job-tags job-tags-preview">${renderTags(job.requiredSkills)}</div>
         <div class="job-meta">
           <span class="job-city"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>${esc(job.location)}</span>
           <span>Posted ${formatDate(job.postedDate)}</span>
