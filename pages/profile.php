@@ -163,6 +163,7 @@ if ($isApiRequest) {
             "profile" => ["GET", "PUT"],
             "verify_email" => ["POST"],
             "cv" => ["GET", "POST"],
+            "cv_view" => ["GET"],
             "cv_save" => ["POST"], "cv_cancel" => ["POST"],
             "photo" => ["GET", "POST", "DELETE"]
         ];
@@ -186,6 +187,22 @@ if ($isApiRequest) {
                 . basename($projectRoot) . "-storage";
 
         $cvFolder = $projectRoot . DIRECTORY_SEPARATOR . "uploads" . DIRECTORY_SEPARATOR . "cvs";
+        if ($action === "cv_view") {
+            $statement = $pdo->prepare("SELECT file_name, file_path FROM cv_file WHERE profile_id = ? ORDER BY cv_id DESC LIMIT 1");
+            $statement->execute([$profileId]);
+            $cv = $statement->fetch(PDO::FETCH_ASSOC);
+            $root = realpath($cvFolder);
+            $path = $cv ? realpath($projectRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cv['file_path'])) : false;
+            if (!$root || !$path || strpos($path, $root . DIRECTORY_SEPARATOR) !== 0 || !is_file($path) || !is_readable($path) || strtolower(pathinfo($path, PATHINFO_EXTENSION)) !== 'pdf') {
+                sendJson(['message' => 'Your saved CV is not available.'], 404);
+            }
+            header('Content-Type: application/pdf');
+            header('X-Content-Type-Options: nosniff');
+            header("Content-Disposition: inline; filename=\"CV.pdf\"; filename*=UTF-8''" . rawurlencode($cv['file_name']));
+            header('Content-Length: ' . filesize($path));
+            readfile($path);
+            exit;
+        }
         if ($action === "cv_cancel") {
             $pending = $_SESSION['profile_cv_preview'] ?? null;
             if ($pending && $pending['profile'] === $profileId) {
@@ -945,6 +962,7 @@ header("Cache-Control: no-store");
           <strong id="cvName">No CV uploaded yet</strong>
           <p class="muted" id="cvDetails">PDF only · Up to 5 MB</p>
         </div>
+        <button type="button" class="outline-button" id="viewCVButton" hidden>View CV</button>
         <button type="button" class="outline-button" id="uploadButton">Upload CV</button>
       </div>
       <input type="file" id="cvInput" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp" hidden>
@@ -994,7 +1012,7 @@ header("Cache-Control: no-store");
         "removePhotoButton", "photoInput", "editButton",
         "profileDetails", "profileForm", "fullName", "email",
         "phone", "cancelButton", "saveButton", "uploadButton",
-        "cvInput", "cvName", "cvDetails", "message", "previewNote",
+        "cvInput", "cvName", "cvDetails", "viewCVButton", "message", "previewNote",
         "emailOtpForm", "emailOtpAddress", "emailOtpCode",
         "emailOtpError", "verifyEmailButton"
       ];
@@ -1068,6 +1086,7 @@ header("Cache-Control: no-store");
       }
 
       function renderCV(cv) {
+        elements.viewCVButton.hidden = !cv || previewMode;
         elements.cvName.textContent = cv ? cv.originalName : "No CV uploaded yet";
         elements.uploadButton.textContent = cv ? "Replace CV" : "Upload CV";
 
@@ -1339,6 +1358,10 @@ header("Cache-Control: no-store");
 
       elements.uploadButton.addEventListener("click", () => {
         if (currentProfile) elements.cvInput.click();
+      });
+
+      elements.viewCVButton.addEventListener("click", () => {
+        window.open("profile.php?action=cv_view", "_blank", "noopener,noreferrer");
       });
 
       elements.cvInput.addEventListener("change", async event => {
