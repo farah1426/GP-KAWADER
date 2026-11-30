@@ -293,6 +293,9 @@ if ($isApiRequest) {
                     @unlink($newFile);
                 }
                 $reason = $result["error_code"] ?? "";
+                if ($reason === "insufficient_cv_content") {
+                    sendJson(["message" => "No relevant CV information found."], 422);
+                }
 
                 // Keep the same short, combined candidate-facing error used on Jobs.
                 if (in_array($reason, [
@@ -550,15 +553,11 @@ if ($isApiRequest) {
                 sendJson(["message" => "Enter a valid email address."], 422);
             }
 
-            $digits = preg_replace('/\D/', '', $phone);
-            if (
-                !preg_match('/^\+?[0-9 ()-]+$/', $phone) ||
-                strlen($phone) > 20 ||
-                strlen($digits) < 7 ||
-                strlen($digits) > 15
-            ) {
-                sendJson(["message" => "Enter a valid phone number."], 422);
+            $normalizedPhone = preg_replace('/[ -]/', '', $phone);
+            if (!preg_match('/^(?:05[0-9]{8}|\+9665[0-9]{8})$/D', $normalizedPhone)) {
+                sendJson(["message" => "Enter a valid Saudi mobile number."], 422);
             }
+            $phone = $normalizedPhone;
 
             if (strcasecmp($email, $candidate["email"]) !== 0) {
                 $statement = $pdo->prepare(
@@ -853,6 +852,8 @@ header("Cache-Control: no-store");
         font-size: 14px;
       }
     }
+    .candidate-profile .inline-field-error { color: #a12e2e; font-size: 13px; margin: 4px 0 0; }
+    .candidate-profile input[aria-invalid="true"] { border-color: #b83232; }
   </style>
 </head>
 <body>
@@ -891,21 +892,24 @@ header("Cache-Control: no-store");
         <dd id="candidatePhone">—</dd>
       </dl>
 
-      <form id="profileForm" class="edit-form" hidden>
+      <form id="profileForm" class="edit-form" novalidate hidden>
         <div class="field">
           <label for="fullName">Full name</label>
           <input type="text" id="fullName" name="fullName"
-                 autocomplete="name" maxlength="100" required>
+                 autocomplete="name" maxlength="100" required aria-describedby="fullNameError">
+          <p id="fullNameError" class="inline-field-error" role="alert" hidden></p>
         </div>
         <div class="field">
           <label for="email">Email</label>
           <input type="email" id="email" name="email"
-                 autocomplete="email" maxlength="100" required>
+                 autocomplete="email" maxlength="100" required aria-describedby="emailError">
+          <p id="emailError" class="inline-field-error" role="alert" hidden></p>
         </div>
         <div class="field">
           <label for="phone">Phone number</label>
           <input type="tel" id="phone" name="phone" autocomplete="tel"
-                 maxlength="20" placeholder="+966 5X XXX XXXX" required>
+                 maxlength="20" placeholder="+966 5X XXX XXXX" required aria-describedby="phoneError">
+          <p id="phoneError" class="inline-field-error" role="alert" hidden></p>
         </div>
         <div class="form-actions">
           <button type="button" class="outline-button" id="cancelButton">Cancel</button>
@@ -913,7 +917,7 @@ header("Cache-Control: no-store");
         </div>
       </form>
 
-      <form id="emailOtpForm" class="edit-form" hidden>
+      <form id="emailOtpForm" class="edit-form" novalidate hidden>
         <h3>Verify new email</h3>
         <p id="emailOtpHint" class="muted">
           Enter the 6-digit code sent to
@@ -925,7 +929,7 @@ header("Cache-Control: no-store");
                  autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"
                  placeholder="Enter code"
                  aria-describedby="emailOtpHint emailOtpError" required>
-          <p id="emailOtpError" class="status-message error" role="alert" hidden></p>
+          <p id="emailOtpError" class="inline-field-error" role="alert" hidden></p>
         </div>
         <button type="submit" class="primary-button" id="verifyEmailButton">
           Verify and update email
@@ -1005,7 +1009,18 @@ header("Cache-Control: no-store");
         elements.message.hidden = !text;
       }
 
+      function fieldError(id, message = "") {
+        const input = elements[id];
+        const error = document.getElementById(id + "Error");
+        error.textContent = message;
+        error.hidden = !message;
+        input.setAttribute("aria-invalid", message ? "true" : "false");
+      }
+      const profileFields = ["fullName", "email", "phone"];
+      function clearFieldErrors() { profileFields.forEach(id => fieldError(id)); }
+      profileFields.forEach(id => elements[id].addEventListener("input", () => fieldError(id)));
       function showOtpError(message = "") {
+        elements.emailOtpCode.setAttribute("aria-invalid", message ? "true" : "false");
         elements.emailOtpError.hidden = !message;
         elements.emailOtpError.textContent = message;
       }
@@ -1131,6 +1146,7 @@ header("Cache-Control: no-store");
           return;
         }
 
+        clearFieldErrors();
         elements.fullName.value = currentProfile.fullName || "";
         elements.email.value = currentProfile.email || "";
         elements.phone.value = currentProfile.phone || "";
@@ -1142,6 +1158,7 @@ header("Cache-Control: no-store");
       }
 
       function closeEditor() {
+        clearFieldErrors();
         elements.profileDetails.hidden = false;
         elements.profileForm.hidden = true;
         elements.editButton.hidden = false;
@@ -1159,12 +1176,21 @@ header("Cache-Control: no-store");
           phone: elements.phone.value.trim()
         };
 
-        if (!profile.fullName || !profile.email || !profile.phone) {
-          showMessage("Please complete all fields.", "error");
+        clearFieldErrors();
+        showMessage("");
+        const errors = {};
+        if (!profile.fullName) errors.fullName = "Full name is required.";
+        else if (profile.fullName.length > 100) errors.fullName = "Enter a name of up to 100 characters.";
+        if (!profile.email) errors.email = "Email is required.";
+        else if (elements.email.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.email) || profile.email.length > 100) errors.email = "Enter a valid email address.";
+        const normalizedPhone = profile.phone.replace(/[ -]/g, "");
+        if (!profile.phone) errors.phone = "Phone number is required.";
+        else if (!/^(?:05[0-9]{8}|\+9665[0-9]{8})$/.test(normalizedPhone)) errors.phone = "Enter a valid Saudi mobile number.";
+        for (const [id, message] of Object.entries(errors)) fieldError(id, message);
+        if (Object.keys(errors).length) {
+          elements[Object.keys(errors)[0]].focus();
           return;
         }
-
-        if (!elements.profileForm.reportValidity()) return;
 
         if (previewMode) {
           renderProfile({ ...currentProfile, ...profile });
@@ -1193,7 +1219,12 @@ header("Cache-Control: no-store");
             showMessage("Your profile has been updated.", "success");
           }
         } catch (error) {
-          showMessage(error.message, "error");
+          const message = error.message;
+          const id = message === "Enter a name of up to 100 characters." ? "fullName" :
+            message === "Enter a valid Saudi mobile number." ? "phone" :
+            ["Enter a valid email address.", "This email is already used by another account."].includes(message) ? "email" : null;
+          if (id) { fieldError(id, message); elements[id].focus(); }
+          else showMessage(message, "error");
         } finally {
           setBusy(false);
         }
@@ -1204,7 +1235,12 @@ header("Cache-Control: no-store");
       elements.emailOtpForm.addEventListener("submit", async event => {
         event.preventDefault();
         showOtpError();
-        if (!elements.emailOtpForm.reportValidity()) return;
+        const code = elements.emailOtpCode.value.trim();
+        if (!/^[0-9]{6}$/.test(code)) {
+          showOtpError(code ? "Enter a valid 6-digit code." : "Verification code is required.");
+          elements.emailOtpCode.focus();
+          return;
+        }
 
         showMessage("");
         setBusy(true);

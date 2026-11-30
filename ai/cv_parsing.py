@@ -226,31 +226,29 @@ def extract_text(pdf_path):
 SENSITIVE_LABELS = {
     "name": r"(?:full\s+name|name)",
     "gender": r"(?:gender|sex)",
-    "nationality": r"nationality",
-    "date_of_birth": r"(?:date\s+of\s+birth|birth\s*date|dob)",
+    "nationality": r"(?:nationality|citizenship)",
+    "date_of_birth": r"(?:date\s+of\s+birth|birth\s*date|dob|d\.o\.b\.?)",
     "age": r"age",
-    "marital_status": r"marital\s+status",
+    "marital_status": r"(?:marital\s+status|marriage\s+status)",
     "religion": r"religion",
-    "address": r"(?:home\s+address|address)",
-    "national_id": r"national\s+id",
-    "iqama": r"iqama",
-    "passport": r"passport(?:\s+no\.?)?",
+    "address": r"(?:(?:home|postal|mailing|residential|street|current|permanent)\s+address|address)",
+    "national_id": r"(?:national\s+id|identity(?:\s+card)?|id)(?:\s*(?:number|no\.?|#))?",
 }
 SENSITIVE_PATTERNS = {
-    key: re.compile(r"^\s*(?:" + pattern + r")\s*[:\-–]\s*.+$", re.I | re.M)
+    key: re.compile(r"(?:^|(?<=[|;]))[ \t]*(?:" + pattern + r")[ \t]*[:\-–][ \t]*[^\n|;]+", re.I | re.M)
     for key, pattern in SENSITIVE_LABELS.items()
 }
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-LINK = re.compile(r"(?:https?://|www\.|(?:linkedin|github|twitter|instagram|facebook)\.com/)\S+", re.I)
+LINK = re.compile(r"(?:https?://(?:www\.)?|www\.)?(?:linkedin\.com/in/|github\.com/|twitter\.com/|x\.com/|instagram\.com/|facebook\.com/|behance\.net/|dribbble\.com/)\S+|(?:https?://|www\.)[^\s|;]+", re.I)
 PHONE = re.compile(r"\+?\d[\d \t().-]{7,}\d")
-BORN = re.compile(r"\bborn\b[^\n]{0,40}", re.I)
+BORN = re.compile(r"\bborn\s*(?:on\s+|in\s+|:\s*)?(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|(?:19|20)\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b", re.I)
 
 def remove_sensitive(text, full_name=None, guess_name=True):
     removed = {
         "name": 0, "email": 0, "phone": 0, "link": 0,
         "gender": 0, "nationality": 0, "date_of_birth": 0, "age": 0,
         "marital_status": 0, "religion": 0, "address": 0,
-        "national_id": 0, "iqama": 0, "passport": 0,
+        "national_id": 0,
     }
 
     def count(key):
@@ -269,7 +267,15 @@ def remove_sensitive(text, full_name=None, guess_name=True):
         text = pattern.sub(count(key), text)
     text = EMAIL.sub(count("email"), text)
     text = LINK.sub(count("link"), text)
-    text = PHONE.sub(phone_only, text)
+    # Apply the same phone rule to all lines; do not classify numbers under
+    # unrelated field labels as phone numbers.
+    def scrub_phone_line(line):
+        label = re.match(r"^\s*([A-Za-z][A-Za-z ._-]{0,40})\s*:", line)
+        if label and not re.fullmatch(r"(?:phone(?: number)?|mobile(?: number)?|telephone|tel|contact(?: number)?|cell(?: phone)?)", label.group(1).strip(), re.I):
+            return line
+        return PHONE.sub(phone_only, line)
+
+    text = "\n".join(scrub_phone_line(line) for line in text.split("\n"))
     text = BORN.sub(count("date_of_birth"), text)
 
     if full_name:
@@ -795,17 +801,24 @@ def process_cv(pdf_path, full_name=None, debug=False):
         for section in CLEAN_TEXT_FIELDS
     )
     if not has_cv_section:
-        result["error_code"] = "not_a_cv"
+        result["error_code"] = "insufficient_cv_content"
         return result
 
-    # Resolve the same candidate name for both redaction passes.
-    effective_name = full_name
-    if not effective_name:
-        candidate_text, _ = remove_sensitive(text, guess_name=False)
-        first = next((line.strip() for line in candidate_text.split("\n") if line.strip()), "")
-        if (re.fullmatch(r"[A-Za-z.'-]+(?: [A-Za-z.'-]+){1,3}", first)
-                and heading_section(first) is None and not JOB_TITLE.search(first)):
-            effective_name = first
+    # Detect the CV owner's name independently of the logged-in account.
+    # Prefer an explicit name label, otherwise inspect the first clean header.
+    labeled = SENSITIVE_PATTERNS["name"].search(text)
+    candidate_text, _ = remove_sensitive(text, guess_name=False)
+    first = next((line.strip() for line in candidate_text.split("\n") if line.strip()), "")
+    effective_name = None
+    if labeled:
+        effective_name = re.split(r"[:\-–]", labeled.group(), maxsplit=1)[-1].strip()
+    elif (re.fullmatch(r"[^\W\d_]+(?:[.'’-][^\W\d_]+)*\.?(?: [^\W\d_]+(?:[.'’-][^\W\d_]+)*\.?){1,4}", first)
+          and heading_section(first) is None and not JOB_TITLE.search(first)
+          and not INSTITUTION.search(first) and not ORG_WORD.search(first)
+          and not re.search(r"\b(?:resume|curriculum|vitae|profile|contact)\b", first, re.I)):
+        effective_name = first
+    # Use the account name only as a fallback when no CV name was detected.
+    effective_name = effective_name or full_name
     clean, removed = remove_sensitive(text, effective_name, guess_name=False)
 
     # Sections are found on the ORIGINAL lines (they still have font and column information);
@@ -842,7 +855,7 @@ def process_cv(pdf_path, full_name=None, debug=False):
         result.pop("error_code", None)
     elif not has_raw_target_section:
         result["parse_status"] = "failed"
-        result["error_code"] = "not_a_cv"
+        result["error_code"] = "insufficient_cv_content"
     else:
         result["parse_status"] = "failed"
         result["error_code"] = "insufficient_cv_content"

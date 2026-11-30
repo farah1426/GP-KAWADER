@@ -133,7 +133,7 @@ if (in_array($action, ['parse','profile_cv','apply'], true)) {
     $reason=$result['error_code']??'';
     if($reason==='no_selectable_text') fail(422,'This PDF has no readable text. Please upload a text-based PDF.');
     if($reason==='not_a_cv') fail(422,"This doesn't look like a CV. Please upload a CV.");
-    if($reason==='insufficient_cv_content') fail(422,'Not enough CV information found. Please upload a complete CV.');
+    if($reason==='insufficient_cv_content') fail(422,'No relevant CV information found.');
     fail(422,"We couldn't read this CV. Please try another PDF.");
    }
 
