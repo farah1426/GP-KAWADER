@@ -1,23 +1,4 @@
-# Kawader - CV parsing + sensitive information removal (standalone experiment)
-#
-# Main function:  process_cv(pdf_path, full_name=None)  ->  dict
-# Steps:  1) read the PDF text in reading order (column aware)
-#         2) remove sensitive information
-#         3) split the CV into sections (headings, then strict boundaries)
-#         4) clean each section with its OWN rules (skills are not education, etc.)
-#
-# The same function is used later inside the project (nothing to rewrite).
-#
-# WHY THE OLD VERSION MIXED THE SECTIONS (fixed in this file):
-#   1. Blocks were sorted by (y, x) only, so in a two-column CV the lines of the left and the
-#      right column were interleaved and a heading in one column "captured" the other column.
-#   2. A heading was recognised only if it was in a short fixed word list. An unknown heading
-#      ("Core Competencies", "Education & Training") was treated as normal text, so its content
-#      leaked into the section above it.
-#   3. A section never ended: it stayed open until the next KNOWN heading.
-#   4. Every section was cleaned in the same way (one line = one item), so a paragraph that
-#      leaked into "skills" was returned as a "skill".
-# Optional: spaCy (model en_core_web_sm) is used as extra evidence when it is installed.
+# Kawader - CV parsing + sensitive information removal
 
 import difflib
 import re
