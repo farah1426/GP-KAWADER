@@ -1,173 +1,202 @@
-KAWADER
+# KAWADER – AI-Powered Applicant Tracking System (ATS)
 
-AI-Powered Applicant Tracking System
+KAWADER is a graduation project that aims to improve and streamline the recruitment process through an intelligent Applicant Tracking System (ATS). The platform provides dedicated portals for candidates and HR personnel, supporting job management, application submission, CV processing, and AI-based recruitment experiments.
 
-⸻
+The system focuses on simplifying candidate applications, extracting structured information from CVs, and exploring semantic matching techniques to support more efficient candidate evaluation and ranking.
 
-1. Project Overview
+---
 
-KAWADER is an Applicant Tracking System (ATS) designed to support HR professionals in managing job postings, applications, and candidate information.
+## Project Overview
 
-The system consists of two main portals: the Candidate Portal and the HR Portal. It combines recruitment management with AI technologies to support candidate evaluation and hiring decisions.
+KAWADER consists of two main portals:
 
-2. Key Features
+### 1. Candidate Portal
 
-* Candidate and HR account management.
-* Job posting and application management.
-* PDF CV uploading.
-* CV parsing and information extraction into five sections.
-* Sensitive information removal.
-* Review of extracted CV data before application submission.
-* Standalone semantic matching and candidate ranking experiments.
+Designed for job seekers to manage their accounts, explore job opportunities, and submit applications.
 
-3. Technologies Used
+**Main functionalities:**
+- Candidate registration and login.
+- Account and profile management.
+- Browse available job opportunities.
+- Upload CVs in PDF format.
+- Automatic CV parsing and information extraction.
+- Review and verify extracted CV information before submitting an application.
+- Apply for available positions.
+- Manage submitted applications.
 
-Component	Technologies
-Frontend	HTML, CSS, JavaScript
-Backend	PHP, Python, FastAPI
-Database	MySQL
-CV Processing	PyMuPDF, spaCy, Pydantic
-Embedding Model	Qwen3-Embedding-0.6B
-Reranking Model	Qwen3-Reranker-0.6B
-Vector Database	Qdrant Cloud
+### 2. HR Portal
 
-4. Project Structure
+Designed for HR personnel to manage recruitment activities and candidate applications.
 
-The repository contains the following main components:
+**Main functionalities:**
+- HR registration and login.
+- HR account management.
+- Create and manage job postings.
+- View and manage job applications.
+- Access candidate application information.
+- Review structured CV information extracted by the CV Processing API.
 
-Directory / File	Description
-pages/	Candidate and HR portal pages
-Database_kawader/	MySQL database files
-ai/cv_parser/	CV processing and information extraction
-ai/ai_ranking_experiments/	Embedding, ranking, and reranking experiments
-api/	Supporting API endpoints
-images/	Project images and logos
-uploads/	CV file storage directory
-start_kawader_api.bat	CV processing API startup script
+---
 
-5. Requirements
+## Key Features
 
-The project requires:
+### 1. CV Uploading and Processing
 
-* Python
-* PHP
-* MySQL Server
-* Apache or a local web server (e.g., WAMP or XAMPP)
-* Git
-* Qdrant Cloud account for standalone AI experiments
+- Supports PDF CV uploads.
+- Uses PyMuPDF for extracting text from PDF documents.
+- Processes CV content and organizes the extracted information into five structured sections:
+  1. Skills
+  2. Education
+  3. Experience
+  4. Certifications
+  5. Languages
+- Supports structured data validation using Pydantic.
+- spaCy is available as an optional NLP component.
 
-Python Dependencies: All required Python libraries and dependencies are listed in the provided requirements.txt file.
+### 2. Sensitive Information Removal
 
-6. Installation and Setup
+The CV processing workflow includes removing sensitive personal information to support a more privacy-conscious recruitment process.
 
-6.1 Clone the Repository
+### 3. CV Information Review
 
-git clone https://github.com/farah1426/GP-KAWADER.git
+Candidates can review the information extracted from their CVs before submitting their applications. This allows them to verify the extracted details and correct potential inaccuracies.
 
-6.2 Database Setup
+### 4. AI-Based Semantic Matching Experiments
 
-1. Start MySQL Server.
-2. Create a database named kawader_db.
-3. Import the provided SQL database script.
-4. Configure the database connection settings.
+The project includes standalone experiments exploring semantic similarity and intelligent candidate ranking using:
 
-6.3 Python Environment Setup
+- Qwen3-Embedding-0.6B for generating text embeddings.
+- Qdrant Cloud for vector storage and similarity search.
+- Qwen3-Reranker-0.6B for reranking retrieved results.
 
-Create a virtual environment:
+These components have been developed and tested separately and are not yet fully integrated into the main web application.
 
-python -m venv .venv
+### 5. Future AI Enhancements
 
-Activate the environment:
+The following features are planned for a future development phase:
 
-.venv\Scripts\activate
+- RAG-based explanation reports to provide insights into candidate ranking results.
+- Knockout Rules Engine to support configurable recruitment requirements and essential qualification checks.
+- Integration of the standalone AI ranking components into the main web application.
 
-Install the required dependencies:
+---
 
-pip install -r ai/requirements.txt
+## Technologies Used
 
-6.4 CV Processing API
+| Category | Technology | Purpose |
+|---|---|---|
+| Frontend | HTML | Web page structure |
+| Frontend | CSS | Styling and responsive layouts |
+| Frontend | JavaScript | Client-side functionality and interactions |
+| Backend | PHP | Main web application backend |
+| Backend | Python | CV processing and AI-related operations |
+| API Framework | FastAPI | CV Processing API |
+| Database | MySQL | User, job, and application data management |
+| PDF Processing | PyMuPDF | Extracting text from PDF CVs |
+| NLP | spaCy (Optional) | Natural language processing |
+| Data Validation | Pydantic | Structured data validation |
+| Embedding Model | Qwen3-Embedding-0.6B | Generating semantic embeddings |
+| Reranking Model | Qwen3-Reranker-0.6B | Improving semantic search result ranking |
+| Vector Database | Qdrant Cloud | Storing and searching vector embeddings |
 
-Run the startup script:
+---
 
-start_kawader_api.bat
+## Project Architecture
 
-The FastAPI service runs on port 8001.
+KAWADER uses a multi-component architecture that combines a PHP-based web application with a Python-based CV Processing API.
 
-API Documentation:
+The main components are:
 
-http://127.0.0.1:8001/docs
+1. **Frontend Layer:** Provides the Candidate and HR portals using HTML, CSS, and JavaScript.
+2. **Web Application Backend:** Uses PHP to handle application functionality and database interactions.
+3. **Database Layer:** Uses MySQL to store and manage application data.
+4. **CV Processing API:** Uses Python and FastAPI to process uploaded CVs, extract information, and return structured results.
+5. **AI Experimentation Layer:** Contains standalone embedding, vector search, and reranking experiments.
 
-6.5 Web Application Execution
+### System Workflow
 
-1. Start Apache and MySQL.
-2. Ensure the database connection is configured.
-3. Open the project through the local web server.
-4. Access the application using your browser.
+1. Candidates create an account and access the Candidate Portal.
+2. Candidates browse available job opportunities.
+3. Candidates upload their CVs in PDF format.
+4. The CV Processing API extracts and organizes CV information.
+5. Sensitive information is removed as part of the processing workflow.
+6. Candidates review the extracted information.
+7. Candidates submit their applications.
+8. HR personnel access and manage job postings and submitted applications.
 
-7. AI Components and Experiments
+---
 
-The standalone AI experiments include:
+## Project Structure
 
-Qwen3-Embedding-0.6B
+The repository is organized into directories according to the main application components and supporting resources.
 
-Generates normalized 1024-dimensional vectors representing CVs and job descriptions.
+| Directory / File | Description |
+|---|---|
+| `pages/` | Contains the Candidate and HR portal pages. |
+| `Database_kawader/` | Contains MySQL database files and related database resources. |
+| `ai/` | Contains the main AI-related components. |
+| `ai/ai_ranking_experiments/` | Contains standalone experiments related to embeddings, candidate ranking, and reranking. |
+| `api/` | Contains supporting API endpoints and related resources. |
+| `images/` | Stores project images, logos, and visual assets. |
+| `uploads/` | Directory designated for storing uploaded CV files. |
+| `start_kawader_api.bat` | Windows batch script used to start the CV Processing API. |
+| `requirements.txt` | Lists the Python dependencies required by the project. |
 
-Qdrant
+**Note:** The table describes the main project directories and files. Additional files may exist within each directory.
 
-Stores and retrieves job and CV embeddings using Cosine Similarity.
+---
 
-Qwen3-Reranker-0.6B
+## Development Status
 
-Refines candidate rankings based on job requirements.
+The project is being developed in multiple stages.
 
-These components have been developed and tested separately, and their integration with the main web application is not yet completed.
+| Component | Current Status |
+|---|---|
+| Candidate Portal | Developed |
+| HR Portal | Developed |
+| User Account Management | Developed |
+| Job Posting Management | Developed |
+| Application Management | Developed |
+| PDF CV Uploading | Developed |
+| CV Processing API | Developed and used by the web application |
+| CV Information Extraction | Implemented |
+| Sensitive Information Removal | Implemented in the CV processing workflow |
+| CV Information Review | Implemented |
+| Qwen3-Embedding-0.6B | Developed and tested separately |
+| Qdrant Cloud Integration | Developed and tested separately |
+| Qwen3-Reranker-0.6B | Developed and tested separately |
+| Main Application AI Ranking Integration | Pending |
+| RAG-Based Explanation Reports | Planned |
+| Knockout Rules Engine | Planned |
 
-Future Development:
+### Important Development Note
 
-* RAG-based explanation reports.
-* Knockout Rules Engine.
-* Integration of AI components with the main web application.
+The CV Processing API is currently used by the main web application.
 
-8. Database Management
+However, the embedding model, Qdrant vector database, and reranking model have been developed and tested as standalone components. Their integration into the main application is still pending.
 
-KAWADER uses MySQL to store:
+RAG-based explanation reports and the Knockout Rules Engine are planned enhancements and are not part of the currently integrated application workflow.
 
-* User accounts and profiles.
-* Job postings and applications.
-* CV file information.
-* Extracted CV sections:
-    * Skills
-    * Education
-    * Experience
-    * Certifications
-    * Languages
+---
 
-Original CV files are stored in the server’s upload directory, while their file paths and related information are maintained in MySQL.
+## Installation and Execution Guide
 
-Qdrant is used separately to store job and CV embeddings with their associated metadata.
+Follow the instructions below to set up and run KAWADER locally.
 
-9. GitHub Repository
+### Prerequisites
 
-Repository Link:
+Make sure the following tools are installed:
 
-https://github.com/farah1426/GP-KAWADER
+- Git
+- PHP
+- A local web server such as XAMPP, WAMP, or MAMP.
+- MySQL Server
+- Python 3
+- pip (Python package manager)
 
-The repository contains the project source code, database scripts, documentation, and development history.
+### 1. Clone the Repository
 
-10. Project Team
+Clone the project repository:
 
-Supervisor: Dr. Khulood Alyahya
-
-Team Members:
-
-* Alanoud Alhudhaif
-* Aleen Aldosari
-* Farah Ahmed
-* Juri Alzaheim
-* Dhay Alanazi
-
-⸻
-
-<p align="center">
-  **KAWADER – Supporting Smarter Recruitment Decisions**
-</p>
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
