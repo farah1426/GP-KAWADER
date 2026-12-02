@@ -1,0 +1,7 @@
+streamlit>=1.30.0
+numpy
+sentence-transformers>=2.7.0
+transformers>=4.51.0
+huggingface_hub
+torch>=2.0.0
+qdrant-client>=1.10.0
