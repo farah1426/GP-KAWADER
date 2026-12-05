@@ -6,7 +6,7 @@ Database_kawader/google_oauth/client_secret.json
 Database_kawader/google_oauth/token.json
 client_secret*.json
 token.json
-
+/uploads/cvs/
 /vendor/
 
 .venv/
