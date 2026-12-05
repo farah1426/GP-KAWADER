@@ -777,12 +777,12 @@ sendOtpBtn.addEventListener("click", async function () {
     const emailValue = email.value.trim();
 
     if (!emailValue || !email.checkValidity()) {
-        otpMessage.textContent = "Please enter a valid email first.";
+        showOtpMessage(emailMessage, "Please enter a valid email first.", "error");
         return;
     }
 
     sendOtpBtn.disabled = true;
-    otpMessage.textContent = "Sending verification code...";
+    showOtpMessage(emailMessage, "Sending verification code...", "info");
 
     try {
         const data = new URLSearchParams();
@@ -791,27 +791,23 @@ sendOtpBtn.addEventListener("click", async function () {
 
         const response = await fetch("../api/request_otp.php", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/x-www-form-urlencoded"
-            },
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body: data.toString()
         });
 
-       
-const result = await response.json();
+        const result = await response.json();
 
-if (!result.success) {
-    showOtpMessage(emailMessage, result.message, "error");
-    return;
-}
+        if (!result.success) {
+            showOtpMessage(emailMessage, result.message, "error");
+            return;
+        }
 
-emailMessage.hidden = true;
-otpSection.hidden = false;
-otpCode.value = "";
-showOtpMessage(otpMessage, result.message, "success");
-
+        emailMessage.hidden = true;
+        otpSection.hidden = false;
+        otpCode.value = "";
+        showOtpMessage(otpMessage, result.message, "success");
     } catch (error) {
-        otpMessage.textContent = "Unable to send the code. Please try again.";
+        showOtpMessage(emailMessage, "Unable to send the code. Please try again.", "error");
     } finally {
         sendOtpBtn.disabled = false;
     }
@@ -822,12 +818,12 @@ verifyOtpBtn.addEventListener("click", async function () {
     const code = otpCode.value.trim();
 
     if (!/^\d{6}$/.test(code)) {
-        otpMessage.textContent = "Enter the six-digit code.";
+        showOtpMessage(otpMessage, "Enter the six-digit code.", "error");
         return;
     }
 
     verifyOtpBtn.disabled = true;
-    otpMessage.textContent = "Verifying code...";
+    showOtpMessage(otpMessage, "Verifying code...", "info");
 
     try {
         const data = new URLSearchParams();
@@ -860,7 +856,7 @@ verifyOtpBtn.addEventListener("click", async function () {
 );
         }
     } catch (error) {
-        otpMessage.textContent = "Unable to verify the code. Please try again.";
+        showOtpMessage(otpMessage, "Unable to verify the code. Please try again.", "error");
     } finally {
         verifyOtpBtn.disabled = false;
     }
@@ -896,12 +892,14 @@ function showSignupMessage(type, title, message) {
     alertBox.append(icon, content);
 }
 
-function clearSignupMessage(expectedTitle) {
-    const alertBox = document.getElementById("signupDynamicAlert");
-    const heading = alertBox ? alertBox.querySelector("strong") : null;
-
-    if (heading && heading.textContent === expectedTitle) {
-        alertBox.remove();
+function clearSignupMessage(title) {
+    const box = document.getElementById("signupDynamicAlert");
+    if (box && (!title || box.querySelector("strong")?.textContent === title)) {
+        box.remove();
+    }
+    if (!title) {
+        document.querySelectorAll(".signup-alert:not(#signupDynamicAlert)")
+            .forEach(a => a.remove());
     }
 }
 
@@ -939,6 +937,20 @@ function checkPasswordMatch() {
 }
 confirmPassword.addEventListener("input", checkPasswordMatch);
 password.addEventListener("input", checkPasswordMatch);
+
+document.getElementById("signupForm").addEventListener("input", function () {
+    clearSignupMessage();
+});
+
+email.addEventListener("input", function () {
+    emailMessage.hidden = true;
+    if (emailVerified && email.value.trim().toLowerCase() !== verifiedEmail.toLowerCase()) {
+        emailVerified = false;
+        verifiedEmail = "";
+        otpSection.hidden = true;
+        otpMessage.hidden = true;
+    }
+});
   const passwordRules =
     document.getElementById("passwordRules");
     const strengthText =
@@ -1114,7 +1126,7 @@ if (value.length < 8) {
   }
 );
   
-const fieldsThatCanBeMarked = [fullName, email, phone, dob, cv, companyName];
+const fieldsThatCanBeMarked = [fullName, email, phone, cv, companyName];
 
 fieldsThatCanBeMarked.forEach(function (field) {
     const eventName = field.type === "file" ? "change" : "input";
@@ -1130,89 +1142,72 @@ fieldsThatCanBeMarked.forEach(function (field) {
     });
 });
 
-document
-    .getElementById("signupForm")
-    .addEventListener(
-      "submit",
-      function (e) {
-        e.preventDefault();
-if (!roleInput.value) {
-    showSignupMessage(
-        "error",
-        "Select Your Account Type",
-        "Please select Candidate or HR Professional."
-    );
-    return;
-}
+document.getElementById("signupForm").addEventListener("submit", function (e) {
+    e.preventDefault();
 
-if (password.value === "") {
-    showSignupMessage(
-        "error",
-        "Password Required",
-        "Please enter your password to continue."
-    );
-    password.focus();
-    return;
-}
+    if (!roleInput.value) {
+        showSignupMessage("error", "Select Your Account Type",
+            "Please select Candidate or HR Professional.");
+        return;
+    }
 
-if (confirmPassword.value === "") {
-    showSignupMessage(
-        "error",
-        "Confirm Your Password",
-        "Please confirm your password to continue."
-    );
-    confirmPassword.focus();
-    return;
-}
+    const requiredFields = roleInput.value === "candidate"
+        ? [fullName, email, phone, dob]
+        : [fullName, email, companyName];
 
-if (roleInput.value === "candidate" && !validateDob(true)) {
-    showSignupMessage(
-        "error",
-        "Age Requirement",
-        dob.value
-            ? "You must be at least 18 years old to create a Kawader account."
-            : "Please enter your date of birth."
-    );
-    dob.focus();
-    return;
-}
+    let hasMissing = false;
+    requiredFields.forEach(function (field) {
+        const isMissing = field.value.trim() === "";
+        field.classList.toggle("field-invalid", isMissing);
+        hasMissing = hasMissing || isMissing;
+    });
+    if (hasMissing) {
+        showSignupMessage("error", "Missing Information",
+            "Please fill in all highlighted fields.");
+        return;
+    }
 
-const requiredFields = roleInput.value === "candidate"
-    ? [fullName, email, phone, dob]
-    : [fullName, email, companyName];
+    if (!emailVerified ||
+        verifiedEmail.toLowerCase() !== email.value.trim().toLowerCase()) {
+        showSignupMessage("error", "Email Not Verified",
+            "Please verify your email before creating your account.");
+        return;
+    }
 
-let hasMissingRequiredField = false;
+    if (password.value === "") {
+        showSignupMessage("error", "Password Required",
+            "Please enter your password to continue.");
+        password.focus();
+        return;
+    }
 
-requiredFields.forEach(function (field) {
-    const isMissing = field.type === "file"
-        ? field.files.length === 0
-        : field.value.trim() === "";
+    if (confirmPassword.value === "") {
+        showSignupMessage("error", "Confirm Your Password",
+            "Please confirm your password to continue.");
+        confirmPassword.focus();
+        return;
+    }
 
-    field.classList.toggle("field-invalid", isMissing);
-    hasMissingRequiredField = hasMissingRequiredField || isMissing;
+    if (roleInput.value === "candidate" && !validateDob(true)) {
+        showSignupMessage("error", "Age Requirement",
+            "You must be at least 18 years old to create a Kawader account.");
+        dob.focus();
+        return;
+    }
+
+    if (!this.checkValidity()) {
+        this.reportValidity();
+        return;
+    }
+
+    if (password.value !== confirmPassword.value) {
+        showSignupMessage("error", "Passwords Don't Match",
+            "Please make sure both passwords are identical.");
+        return;
+    }
+
+    this.submit();
 });
-
-if (hasMissingRequiredField) {
-    return;
-}
-
-if (!this.checkValidity()) {
-    this.reportValidity();
-    return;
-}
-if (
-    password.value !== confirmPassword.value
-) {
-    showSignupMessage(
-        "error",
-        "Passwords Don't Match",
-        "Please make sure both passwords are identical."
-    );
-    return;
-}
-        this.submit();
-      }
-    );
 </script>
 </body>
 </html>
