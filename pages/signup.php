@@ -432,6 +432,7 @@ if ($role === 'hr') {
             with the right opportunities.
           </p>
         </div>
+      </div>
     </section>
     <!-- =====================================================
          RIGHT FORM SECTION
@@ -603,7 +604,7 @@ if ($role === 'hr') {
   minlength="8"
   pattern="(?=.*[A-Z])(?=.*[a-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}"
   required
-\>
+>
               </div>
               <div class="form-group">
                 <label for="confirmPassword">
@@ -690,7 +691,6 @@ if ($role === 'hr') {
                   type="file"
                   id="cv"
                   name="cv"
-                  accept=".pdf,application/pdf"
                 >
                 <small>
                   PDF only
@@ -1006,15 +1006,31 @@ clearSignupMessage("Select Your Account Type");
   }
 
 cv.addEventListener("change", function () {
-    if (cv.files.length > 0 && cv.files[0].size > 5 * 1024 * 1024) {
+    clearSignupMessage("Invalid CV File");
+    clearSignupMessage("CV File Too Large");
+
+    if (cv.files.length === 0) return;
+
+    const file = cv.files[0];
+
+    if (!file.name.toLowerCase().endsWith(".pdf") ||
+        (file.type && file.type !== "application/pdf")) {
+        showSignupMessage(
+            "error",
+            "Invalid CV File",
+            "Only PDF files are allowed."
+        );
+        cv.value = "";
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
         showSignupMessage(
             "error",
             "CV File Too Large",
-            "Your CV must be smaller than 5 MB. Please choose another file."
+            "Your CV must not exceed 5 MB."
         );
         cv.value = "";
-    } else if (cv.files.length > 0) {
-        clearSignupMessage("CV File Too Large");
     }
 });
   candidateRole.addEventListener(
