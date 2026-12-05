@@ -395,7 +395,6 @@ $insert->execute([
                     <path d="M2.5 20c.5-3.5 2.7-5.3 6.5-5.3s6 1.8 6.5 5.3M16 5.5a3.5 3.5 0 0 1 0 6.8M17 15c2.6.4 4.1 2 4.5 5"/>
                 </svg>
                 <span>Candidates</span>
-                <small>Next</small>
             </div>
 
             <div class="hr-nav-link is-disabled" aria-disabled="true">
@@ -406,7 +405,6 @@ $insert->execute([
                     <circle cx="11" cy="19" r="2"/>
                 </svg>
                 <span>Compare candidates</span>
-                <small>Next</small>
             </div>
 
         </nav>
@@ -939,18 +937,17 @@ $insert->execute([
 
             </form>
 
-            <footer class="hr-footer">
-                <span>© 2026 Kawader</span>
-                <span>AI-powered recruitment workspace</span>
-            </footer>
-
         </div>
+
+        <div id="site-footer"></div>
 
     </main>
 
 </div>
 
 <div class="hr-mobile-backdrop" id="mobileBackdrop"></div>
+
+<script src="layout.js"></script>
 
 <div class="job-toast" id="jobToast" role="status" aria-live="polite"></div>
 

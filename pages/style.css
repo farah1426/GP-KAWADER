@@ -203,6 +203,11 @@ a {
   color: #fff;
 }
 
+/* Footer inside the HR pages: a little space above it */
+.hr-main .site-footer {
+  margin-top: 30px;
+}
+
 /* Social icons under the footer description */
 .footer-grid .footer-social {
   flex-direction: row;
@@ -1011,6 +1016,10 @@ a {
 #homePage .home-card.dark {
   border-color:transparent;
   background:linear-gradient(150deg,#2e1065,#5b2cf0);
+  color:#fff;
+}
+
+#homePage .home-card.dark p {
   color:#fff;
 }
 

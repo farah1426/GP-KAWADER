@@ -209,7 +209,6 @@ function h(string $value): string {
                 </svg>
 
                 <span>Candidates</span>
-                <small>Next</small>
             </div>
 
             <div class="hr-nav-link is-disabled"
@@ -224,7 +223,6 @@ function h(string $value): string {
                 </svg>
 
                 <span>Compare candidates</span>
-                <small>Next</small>
             </div>
 
         </nav>
@@ -668,40 +666,7 @@ function h(string $value): string {
             </section>
 
             <!-- BOTTOM SECTION -->
-            <section class="hr-bottom-grid">
-
-                <article class="hr-panel hr-activity-panel">
-
-                    <div class="hr-panel-heading">
-                        <div>
-                            <span class="hr-section-kicker">LATEST UPDATES</span>
-                            <h2>Recent activity</h2>
-                        </div>
-
-                        <span class="hr-muted-label">
-                            Live activity will appear here
-                        </span>
-                    </div>
-
-                    <div class="hr-activity-empty">
-
-                        <span class="hr-activity-icon">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <path d="M12 8v4l2.5 2.5M20 12a8 8 0 1 1-2.34-5.66L20 8"/>
-                            </svg>
-                        </span>
-
-                        <div>
-                            <strong>No activity to show yet</strong>
-                            <p>
-                                Job and application updates will appear here
-                                as your workspace becomes connected.
-                            </p>
-                        </div>
-
-                    </div>
-
-                </article>
+            <section class="hr-bottom-grid" style="grid-template-columns:1fr">
 
                 <article class="hr-panel hr-principle-panel">
 
@@ -728,18 +693,17 @@ function h(string $value): string {
 
             </section>
 
-            <footer class="hr-footer">
-                <span>© 2026 Kawader</span>
-                <span>AI-powered recruitment workspace</span>
-            </footer>
-
         </div>
+
+        <div id="site-footer"></div>
 
     </main>
 
 </div>
 
 <div class="hr-mobile-backdrop" id="mobileBackdrop"></div>
+
+<script src="layout.js"></script>
 
 <script>
 (function () {

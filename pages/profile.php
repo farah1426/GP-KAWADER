@@ -1055,9 +1055,9 @@ header("Cache-Control: no-store");
       }
 
       function formatSize(bytes) {
-        return bytes >= 1024 * 1024
-          ? (bytes / (1024 * 1024)).toFixed(1) + " MB"
-          : Math.ceil(bytes / 1024) + " KB";
+        // Always show MB (CVs are limited to 5 MB), e.g. 0.35 MB or 2.40 MB
+        const mb = bytes / (1024 * 1024);
+        return (mb > 0 && mb < 0.01 ? "0.01" : mb.toFixed(2)) + " MB";
       }
 
       function formatDate(value) {
