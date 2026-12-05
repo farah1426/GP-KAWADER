@@ -373,7 +373,7 @@ if ($action !== '') { http_response_code(404); exit; }
         <strong id="dropTitle"></strong>
         <small id="dropHint"></small>
       </label>
-      <input id="cvInput" type="file" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.webp" hidden>
+<input id="cvInput" type="file" hidden>
       <label id="profileCVOption" class="profile-cv-option" hidden>
         <input id="useProfileCV" type="checkbox">
         <span>
